@@ -322,6 +322,10 @@ footer{background:#080707;border-top:1px solid var(--line);padding:64px 0 48px}
 .chip:hover{transform:translateY(-2px)}
 .btn{transition:transform .25s ease,background .25s,color .25s,box-shadow .25s}
 .btn:hover{box-shadow:0 14px 34px rgba(0,0,0,.4)}
+
+/* live animated hero background */
+#heroLiveCanvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:.9;z-index:0}
+.hero .wrap{z-index:2}
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
   *,*::before,*::after{animation:none!important;transition:none!important}
@@ -350,6 +354,7 @@ footer{background:#080707;border-top:1px solid var(--line);padding:64px 0 48px}
 </header>
 
 <div class="hero" id="home">
+  <canvas id="heroLiveCanvas" aria-hidden="true"></canvas>
   <div class="wrap hero-grid">
     <div>
       <span class="eyebrow">Welcome</span>
@@ -583,6 +588,54 @@ footer{background:#080707;border-top:1px solid var(--line);padding:64px 0 48px}
     }
     window.addEventListener('scroll', onScroll, {passive:true});
     onScroll();
+  }
+})();
+</script>
+
+<script>
+(function(){
+  var c=document.getElementById('heroLiveCanvas'); if(!c) return;
+  var ctx=c.getContext('2d'), hero=c.parentElement;
+  var reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var W=0,H=0,dpr=Math.min(window.devicePixelRatio||1,2),pts=[],hubs=[],t=0,raf=null,visible=true;
+  var cities=[[.08,.38],[.18,.30],[.30,.42],[.42,.28],[.52,.36],[.60,.30],[.68,.44],[.76,.34],[.84,.48],[.92,.36],[.64,.58],[.36,.62]];
+  function resize(){
+    var r=hero.getBoundingClientRect(); W=r.width; H=r.height;
+    c.width=W*dpr; c.height=H*dpr; ctx.setTransform(dpr,0,0,dpr,0,0);
+    var n=Math.max(45,Math.min(110,Math.floor(W/14))); pts=[];
+    for(var i=0;i<n;i++) pts.push({x:Math.random()*W,y:Math.random()*H,vx:(Math.random()-.5)*.35,vy:(Math.random()-.5)*.35,r:Math.random()*1.8+.6});
+    hubs=cities.map(function(a){return{x:a[0]*W,y:a[1]*H}});
+    if(reduce) draw();
+  }
+  function arc(a,b,prog){
+    var mx=(a.x+b.x)/2,my=Math.min(a.y,b.y)-Math.abs(b.x-a.x)*.22-30;
+    ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.quadraticCurveTo(mx,my,b.x,b.y);
+    ctx.strokeStyle='rgba(200,169,106,.28)';ctx.lineWidth=1;ctx.setLineDash([5,9]);ctx.lineDashOffset=-t*22;ctx.stroke();ctx.setLineDash([]);
+    var u=prog,v=1-u,x=v*v*a.x+2*v*u*mx+u*u*b.x,y=v*v*a.y+2*v*u*my+u*u*b.y;
+    ctx.beginPath();ctx.arc(x,y,3,0,7);ctx.fillStyle='rgba(232,201,138,.95)';ctx.shadowColor='rgba(200,169,106,.9)';ctx.shadowBlur=12;ctx.fill();ctx.shadowBlur=0;
+  }
+  function draw(){
+    ctx.clearRect(0,0,W,H);
+    // dotted world feel: faint dot grid
+    ctx.fillStyle='rgba(200,169,106,.13)';
+    for(var x=18;x<W;x+=34) for(var y=18;y<H;y+=34){ctx.beginPath();ctx.arc(x,y,1.1,0,7);ctx.fill();}
+    // particle network
+    for(var i=0;i<pts.length;i++){var p=pts[i];
+      if(!reduce){p.x+=p.vx;p.y+=p.vy;if(p.x<0||p.x>W)p.vx*=-1;if(p.y<0||p.y>H)p.vy*=-1;}
+      ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,7);ctx.fillStyle='rgba(232,201,138,.75)';ctx.fill();
+      for(var j=i+1;j<pts.length;j++){var q=pts[j],dx=p.x-q.x,dy=p.y-q.y,d=dx*dx+dy*dy;
+        if(d<12100){ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);ctx.strokeStyle='rgba(200,169,106,'+(0.16*(1-d/12100))+')';ctx.stroke();}}
+    }
+    // trade/tech arcs between hubs
+    for(var k=0;k<hubs.length-1;k++) arc(hubs[k],hubs[k+1],((t*.14)+(k*.13))%1);
+    hubs.forEach(function(h,i){var pulse=3+Math.sin(t*2.4+i)*1.4;ctx.beginPath();ctx.arc(h.x,h.y,pulse,0,7);ctx.fillStyle='rgba(200,169,106,.9)';ctx.fill();ctx.beginPath();ctx.arc(h.x,h.y,pulse+7,0,7);ctx.strokeStyle='rgba(200,169,106,.22)';ctx.stroke();});
+  }
+  function loop(){ if(!visible){raf=null;return;} t+=0.016; draw(); raf=requestAnimationFrame(loop); }
+  resize(); window.addEventListener('resize',resize);
+  if(!reduce){
+    if('IntersectionObserver' in window){new IntersectionObserver(function(e){visible=e[0].isIntersecting;if(visible&&!raf)loop();}).observe(hero);}
+    document.addEventListener('visibilitychange',function(){if(document.hidden){visible=false;}else{visible=true;if(!raf)loop();}});
+    loop();
   }
 })();
 </script>
